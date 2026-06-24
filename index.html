@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trình Xem File Câu Hỏi An Ninh Hàng Không</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #1f4e78;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        p.subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+        .file-input-wrapper {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 2px dashed #1f4e78;
+            border-radius: 6px;
+            background: #f8fafc;
+            cursor: pointer;
+        }
+        .file-input-wrapper input[type="file"] {
+            display: none;
+        }
+        .file-input-wrapper label {
+            color: #1f4e78;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .search-box {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 20px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th {
+            background-color: #1f4e78;
+            color: white;
+            font-weight: bold;
+        }
+        tr.question-row {
+            background-color: #f8fafc;
+            font-weight: bold;
+            color: #1f4e78;
+        }
+        tr.true-row {
+            background-color: #ffc7ce !important;
+            color: #9c0006 !important;
+        }
+        .stats {
+            margin-bottom: 15px;
+            font-weight: bold;
+            color: #4a5568;
+        }
+    </style>
+    <!-- Include SheetJS Library to parse Excel inside the browser without a backend -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<div class="container">
+    <h1>Trình Xem & Tra Cứu Câu Hỏi Online</h1>
+    <p class="subtitle">Tải file Excel vừa gộp của bạn lên để xem trực tuyến, tự động tô đậm câu hỏi và tô đỏ đáp án TRUE</p>
+    
+    <div class="file-input-wrapper" onclick="document.getElementById('excel-file').click()">
+        <label for="excel-file">📁 Nhấp vào đây để chọn file Excel của bạn</label>
+        <input type="file" id="excel-file" accept=".xlsx, .xls">
+    </div>
+
+    <input type="text" id="search" class="search-box" placeholder="🔍 Nhập từ khóa để tìm kiếm câu hỏi nhanh..." disabled>
+    
+    <div id="stats" class="stats"></div>
+    <div style="overflow-x: auto;">
+        <table id="data-table" style="display: none;">
+            <thead>
+                <tr>
+                    <th style="width: 10%;">STT</th>
+                    <th style="width: 10%;">Lựa chọn</th>
+                    <th style="width: 65%;">NỘI DUNG</th>
+                    <th style="width: 15%;">ĐÁP ÁN</th>
+                </tr>
+            </thead>
+            <tbody id="table-body">
+                <!-- Data will be loaded here -->
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let rawData = [];
+
+    document.getElementById('excel-file').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, {type: 'array'});
+            
+            // Get first worksheet
+            const sheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[sheetName];
+            
+            // Convert to JSON array
+            rawData = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+            
+            // Process and display
+            displayData(rawData);
+            
+            // Enable search
+            document.getElementById('search').disabled = false;
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    function displayData(data, filterText = '') {
+        const tbody = document.getElementById('table-body');
+        tbody.innerHTML = '';
+        
+        if (data.length <= 1) return;
+        
+        document.getElementById('data-table').style.display = 'table';
+        
+        // Skip header row
+        let questionCount = 0;
+        
+        // Group rows logically for filtering if needed, but for simplicity let's render line by line
+        // matching the Excel visual structure
+        for (let i = 1; i < data.length; i++) {
+            const row = data[i];
+            const stt = row[0] || '';
+            const luaChon = row[1] || '';
+            const noiDung = row[2] || '';
+            const dapAn = row[3] || '';
+            
+            if (!stt && !luaChon && !noiDung && !dapAn) continue;
+
+            // Simple filter matching text in content
+            if (filterText && !noiDung.toLowerCase().includes(filterText.toLowerCase()) && !stt.toLowerCase().includes(filterText.toLowerCase())) {
+                // If it's an option row, check if we should skip (this is basic line filtering)
+                if (!luaChon) continue; 
+            }
+
+            const tr = document.createElement('tr');
+            
+            // Determine row type for styling
+            if (stt.toString().includes('Câu')) {
+                tr.className = 'question-row';
+                questionCount++;
+            }
+            if (dapAn.toString().toUpperCase() === 'TRUE') {
+                tr.className = 'true-row';
+            }
+            
+            tr.innerHTML = `
+                <td>${stt}</td>
+                <td>${luaChon}</td>
+                <td>${noiDung}</td>
+                <td>${dapAn}</td>
+            `;
+            tbody.appendChild(tr);
+        }
+        
+        document.getElementById('stats').innerText = `Hiển thị dữ liệu từ file Excel (Tự động áp dụng quy tắc định dạng màu sắc).`;
+    }
+
+    document.getElementById('search').addEventListener('input', function(e) {
+        displayData(rawData, e.target.value);
+    });
+</script>
+
+</body>
+</html>
